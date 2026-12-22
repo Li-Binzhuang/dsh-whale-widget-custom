@@ -6,7 +6,7 @@ DeepSeek Harness（DSH）Web 界面右下角的常驻小鲸鱼挂件：显示余
 
 本仓库是 [MeteorNOX/DeepSeek-Balance-Whale-Widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget) 的**个人定制分支**（包名 `dsh-whale-widget-custom`），在上游 v0.4.x 的基础上增加了「挂件主余额来源切换」「自定义计费接口」等通用改进。
 
-> **脱敏说明**：本仓库是公开的通用定制版，不包含任何个人环境专用的内网接口、浏览器登录态读取或自动续期逻辑。这些集成只保留在使用者本机，不随仓库分发。
+> **脱敏说明**：本仓库是公开的通用定制版，不包含任何个人环境专用的内网接口或浏览器 cookie 读取逻辑。Codex / Kiro 额度只读取本机公开客户端（Codex CLI、Kiro CLI/IDE）的本地数据并调用其官方接口；个人环境专用集成只保留在使用者本机，不随仓库分发。
 >
 > 上游的完整功能说明、视觉参数与故障排查见 [上游 README](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget#readme)。
 
@@ -17,6 +17,9 @@ DeepSeek Harness（DSH）Web 界面右下角的常驻小鲸鱼挂件：显示余
 - **请求头占位符**：`auth` 头值除 `{key}` 外，还支持 `model.params` 里的标量占位符（如 `X-Org: {org}`），方便需要额外组织/项目请求头的厂商。
 - **错误信息更明确**：HTTP 4xx/5xx 会带出业务层返回的 `msg`/`message`（截断并去除 HTML）；「测试连通性」在缺少探活地址时会说明缺的是哪一项。
 - **挂件显示**：余额标题标注当前主余额来源（如 `剩余 · DeepSeek`），今日已用统一显示为 `已用 ¥x`；自定义模型给了总量时显示 `剩余 / 预算`。
+- **Codex 额度**：读取本机 `~/.codex/sessions` 的会话统计与 `rate_limits` 快照，显示 5h / 周窗口已用百分比；无需在模型列表里先添加 Codex 模型。
+- **Kiro 额度**：优先读取本机 Kiro CLI 登录态并调用 Kiro 官方额度接口（OIDC 刷新 + `Get-Usage-Limits`）；读不到时回退到 Kiro IDE 的本地用量快照。显示 Credit 已用 / 总量、重置日期与套餐名。
+- **顶部两个额度位**：在「小鲸鱼记账 → 模型」里选择任意两个来源（DeepSeek / Codex / Kiro / 任意自定义模型）显示在鲸鱼泡泡上方；不选时与旧版一致。
 - **更新检查**：改为检查本仓库 `main` 分支的 `package.json`，不再查询上游 npm 包，避免误报版本。
 - **移除环境专属集成**：本仓库不包含私有厂商模板、私有地址与浏览器 cookie 读取逻辑。
 
@@ -60,6 +63,30 @@ dsh --profile web --dump-config | grep -i whale
 ## 配置：自定义余额 / 计费接口
 
 以下配置都通过界面或本机 `$DSH_HOME/.dshw-api.json` 管理，**不会进入仓库**。密钥只存 DSH 凭据服务，配置文件里只保存凭据名。
+
+### 顶部两个额度位（Codex / Kiro / 任意模型）
+
+在 `小鲸鱼记账 → 模型` 里，「挂件主余额」下方有两个下拉框：`顶部显示 1` / `顶部显示 2`。可选：
+
+- `不显示`
+- `DeepSeek（官方）`
+- `Codex`：读本机 `~/.codex/sessions` 的 `rate_limits`（5h / 周窗口）
+- `Kiro`：读本机 Kiro CLI 登录态（调官方额度接口）或 Kiro IDE 本地用量缓存
+- 任意已添加的自定义模型（显示其余额 / 厂商额度 / 手动额度）
+
+两个位置不能选同一个来源。选择后，鲸鱼泡泡会在「余额 + 今日已用」下方追加最多两行小字；自定义泡泡 / 动图 / 每轮消耗提示显示期间会自动隐藏，避免叠字。
+
+等价配置（`$DSH_HOME/.dshw-api.json`）：
+
+```json
+{
+  "topSlots": ["codex", "kiro"]
+}
+```
+
+- 空字符串表示该位置不显示；`deepseek`、`codex`、`kiro` 是保留 id，其余为自定义模型 id。
+- Codex 统计默认只在「添加了 Codex 模型」或「顶部选了 Codex」时启用；`$DSH_HOME/.dshw-size.json` 的 `codexStatsOn: false` 可彻底关闭扫描。
+- Kiro 不需要 API key：优先读 Kiro CLI 的 `data.sqlite3` 登录态（OIDC refresh_token 换 access_token，再请求 Kiro 官方额度接口），刷新后的 token 只存本机 `$DSH_HOME/.dshw-kiro.json`（0600），不写回 Kiro 的库；没有 CLI 登录态时回退到 Kiro IDE 的 `state.vscdb` 用量快照（可能不是最新）。
 
 ### 1. 挂件主余额来源
 
@@ -151,7 +178,7 @@ dsh-whale-widget-custom/
 └── .github/workflows/ci.yml  # 语法 / 版本一致性检查
 ```
 
-运行时数据都在 `$DSH_HOME`（默认 `~/.dsh`），不随仓库分发：`.dshw-*.json`、`whale-roles/`、`whale-audio/`、`whale-bubble-imgs/` 等。
+运行时数据都在 `$DSH_HOME`（默认 `~/.dsh`），不随仓库分发：`.dshw-*.json`、`whale-roles/`、`whale-audio/`、`whale-bubble-imgs/` 等。其中 `.dshw-kiro.json` 是 Kiro OIDC token 缓存（权限 0600，含 token，**不要提交或分享**）。
 
 ## 更新与维护
 
@@ -182,7 +209,7 @@ git merge upstream/main
 - `lib/index.js` 的 `BUILD_VERSION`
 - `lib/index.js` 里两处 payload 的 `version: '…'` 字面量
 
-当前版本为 `0.4.3-custom.1`。
+当前版本为 `0.5.0-custom.1`。
 
 ### 本地调试
 

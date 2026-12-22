@@ -2,6 +2,14 @@
 
 本文件记录 `dsh-whale-widget-custom` 分支相对上游的变化。上游历史见 [上游仓库](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)。
 
+## 0.5.0-custom.1 — 2026-12-22
+
+- **Codex 额度**：读取 `~/.codex/sessions` 的本地会话与 `rate_limits` 快照，展示 5h / 周窗口的已用百分比；无需添加 Codex 模型即可在顶部显示。
+- **Kiro 额度**：优先读取 Kiro CLI 的本地登录态，调用 Kiro 官方额度接口（OIDC 刷新 + `Get-Usage-Limits`）；读不到时回退到 Kiro IDE 的本地用量快照。支持展示 Credit 已用 / 总量、重置日期与套餐名。
+- **顶部两个额度位**：在「小鲸鱼记账 → 模型」里可选任意两个来源（DeepSeek / Codex / Kiro / 任意自定义模型）显示在鲸鱼泡泡上方；配置存 `.dshw-api.json` 的 `topSlots`。
+- 新增 `Kiro（本地额度）` 厂商模板（kind=kiro），可在模型列表里单独查看；「测试连通性」返回本地额度摘要。
+- 顶部额度行在自定义泡泡 / 动图 / 消耗提示期间自动隐藏，避免叠字。
+
 ## 0.4.3-custom.1 — 2026-12-22
 
 基于上游 v0.4.0 的个人定制分支，整理为公开的脱敏版本。

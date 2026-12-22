@@ -650,6 +650,11 @@ var css = [
   '.dshwv-period{font-size:calc(var(--dshw-u) * 104);font-weight:800;line-height:1.05}',
   '.dshwv-wrap{white-space:normal;max-width:calc(var(--dshw-u) * 560);line-height:1.2}',
   '.dshwv-hint{font-size:calc(var(--dshw-u) * 46);color:#9fb0d9;letter-spacing:.02em;margin-top:calc(var(--dshw-u) * 7);min-height:calc(var(--dshw-u) * 52);line-height:1.15}',
+  // 顶部两个额度位（v0.5.0）：独立于泡泡内容的常驻小面板，位于挂件盒上方；
+  // 这样自定义泡泡 / 动图 / 消耗提示都不会挤掉或盖住它，也不占用泡泡里的文字区。
+  '.dshwv-topbar{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);display:none;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:150px;max-width:min(360px,calc(100vw - 16px));padding:4px 8px;border-radius:10px;background:rgba(255,255,255,.92);border:1px solid rgba(32,49,112,.22);box-shadow:0 4px 12px rgba(0,0,0,.12);pointer-events:none;z-index:3;box-sizing:border-box}',
+  '.dshwv-topbar.dshwv-topbar-on{display:flex}',
+  '.dshwv-toprow{font-size:clamp(10px,calc(var(--dshw-base) * .044),13px);font-weight:600;color:#5c74b0;line-height:1.25;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em;text-align:center}',
   '.dshwv-menu-btn{position:absolute;top:calc(40.55% + 4px);right:4px;width:26px;height:26px;border:none;border-radius:6px;background:rgba(32,49,112,.85);cursor:pointer;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;z-index:2;opacity:0;transition:opacity .15s ease}',
   '.dshwv-menu-btn.dshwv-menu-btn-visible{opacity:1}',
   '.dshwv-menu-btn span{display:block;width:14px;height:2px;background:#fff;border-radius:1px}',
@@ -4647,6 +4652,10 @@ var apiModelsLoaded = false
 // 挂件主余额来源：'deepseek' = 官方内置；其它值 = 某个自定义 API 模型的 id。
 // 由宿主 /dsh-whale/api-models.json 的 primary 字段下发，切换走 {action:'set-primary'}。
 var apiPrimary = 'deepseek'
+// 顶部两个额度位：来源 id（'deepseek' / 'codex' / 'kiro' / 自定义模型 id），空串 = 不显示
+var apiTopSlots = ['', '']
+// 宿主已整理好的顶部来源条目（与 apiTopSlots 一一对应，空位为 null）
+var apiTopSources = []
 var apiAlertFired = {} // modelId+阈值 → 已弹过（低于阈值后恢复会复位）
 var apiBudgetFired = {} // modelId+当日+金额 → 已弹过
 var apiBudgetUnitWarned = {} // modelId → 已因「今日已用与预算阈值币种不一致且没有汇率」跳过比较并告警过
@@ -4731,6 +4740,8 @@ function apiModelsFetch(tries) {
         apiModels = d.models
         apiTemplates = Array.isArray(d.templates) ? d.templates : []
         apiPrimary = apiNormalizePrimary(d.primary)
+        if (d.topSlots !== undefined) apiTopSlots = apiNormalizeTopSlots(d.topSlots)
+        if (Array.isArray(d.topSources)) apiTopSources = d.topSources
         apiModelsLoaded = true
         apiModelsError = ''
         apiModelsLoading = false
@@ -4742,6 +4753,8 @@ function apiModelsFetch(tries) {
           try { if (usagePanelOpen && usageSet !== null) rebuildUsageSubShell() } catch (err) {}
           try { renderBubblePal() } catch (err) {}
         }
+        // 顶部两个额度位的数据可能变了：立刻重绘泡泡
+        try { render() } catch (err) {}
         apiModelsFlushWaiters()
         return
       }
@@ -4772,6 +4785,8 @@ function postApiModels(body, cb) {
     .then(function (d) {
       if (d && Array.isArray(d.models)) apiModels = d.models
       if (d && d.primary !== undefined) apiPrimary = apiNormalizePrimary(d.primary)
+      if (d && d.topSlots !== undefined) apiTopSlots = apiNormalizeTopSlots(d.topSlots)
+      if (d && Array.isArray(d.topSources)) apiTopSources = d.topSources
       if (cb) cb(d)
     })
     .catch(function () { if (cb) cb(null) })
@@ -4787,6 +4802,22 @@ function apiPrimarySourceId() {
 function apiNormalizePrimary(v) {
   var p = String(v || '').trim()
   return p || 'deepseek'
+}
+function apiNormalizeTopSlots(v) {
+  var out = ['', '']
+  if (Array.isArray(v)) {
+    for (var i = 0; i < 2; i++) out[i] = String(v[i] || '').trim()
+  }
+  return out
+}
+function apiTopOptions() {
+  var opts = [['', '不显示'], ['deepseek', 'DeepSeek（官方）'], ['codex', 'Codex'], ['kiro', 'Kiro']]
+  for (var i = 0; i < apiModels.length; i++) {
+    var m = apiModels[i]
+    if (!m || !m.id || m.builtin || m.id === 'deepseek') continue
+    opts.push([m.id, m.name || m.id])
+  }
+  return opts
 }
 // 用「某个模型自己的」提醒/预算打开既有编辑器：打开瞬间它只读一次 usageSet[key]，随后立即还原
 function openModelAlertBudget(modelId, key, after) {
@@ -5490,6 +5521,49 @@ function buildUsageSettingsArea() {
   })
   priRow.appendChild(priSel)
   usagePanel.appendChild(priRow)
+  // —— 顶部两个额度位（本分支新增）——
+  // 任意选两个来源（DeepSeek / Codex / Kiro / 任意自定义模型）显示在鲸鱼泡泡上方；
+  // 不选时与旧版完全一致。Codex / Kiro 直接读本机数据，不需要先在模型列表里添加。
+  var topOpts = apiTopOptions()
+  var topHint = document.createElement('div')
+  topHint.className = 'dshwv-usage-hint'
+  topHint.style.margin = '0 0 4px'
+  topHint.textContent = '顶部显示：可选任意两个来源（Codex / Kiro 无需先加模型）'
+  usagePanel.appendChild(topHint)
+  function addTopSlotRow(label, idx) {
+    var row = document.createElement('div')
+    row.className = 'dshwv-audiorow'
+    row.style.margin = '5px 0'
+    var lb = document.createElement('span')
+    lb.textContent = label
+    lb.style.flex = '0 0 auto'
+    row.appendChild(lb)
+    var sel = apiSelectEl(topOpts, apiTopSlots[idx] || '')
+    sel.style.flex = '1 1 auto'
+    sel.style.minWidth = '0'
+    sel.title = '选择显示在鲸鱼泡泡上方的额度来源（最多两个）'
+    sel.addEventListener('change', function () {
+      var next = apiTopSlots.slice()
+      next[idx] = sel.value
+      sel.disabled = true
+      postApiModels({ action: 'set-top-slots', slots: next }, function (d) {
+        if (d && d.ok) {
+          if (d.topSlots !== undefined) apiTopSlots = apiNormalizeTopSlots(d.topSlots)
+          if (Array.isArray(d.models)) apiModels = d.models
+          if (Array.isArray(d.topSources)) apiTopSources = d.topSources
+          try { rebuildUsageSubShell() } catch (err) {}
+          try { render() } catch (err) {}
+        } else {
+          sel.disabled = false
+          topHint.textContent = '⚠ ' + ((d && d.error) || '保存失败')
+        }
+      })
+    })
+    row.appendChild(sel)
+    usagePanel.appendChild(row)
+  }
+  addTopSlotRow('顶部显示 1', 0)
+  addTopSlotRow('顶部显示 2', 1)
   if (!apiModelsLoaded) {
     var ld = document.createElement('div')
     ld.className = 'dshwv-usage-hint'
@@ -5529,6 +5603,7 @@ function buildUsageSettingsArea() {
     var infoTxt = ''
     if (am.error) infoTxt = '⚠ ' + am.error
     else if (am.codex && am.codex.ok) infoTxt = apiCodexRowText(am)
+    else if (am.kiro) infoTxt = apiKiroRowText(am)
     else if (planOn) infoTxt = '厂商额度 ' + apiPlanSummary(am.id)
     else if (qOn) infoTxt = '额度 ' + apiQuotaSummary(am.id)
     else if (am.balanceMode === 'events') infoTxt = '余额 —（无接口·按事件）· 今日 ' + apiFmtMoney(am.todayUsage, apiTodayCur(am))
@@ -13911,6 +13986,10 @@ hintEl.className = 'dshwv-hint'
 textBox.appendChild(labelEl)
 textBox.appendChild(amountEl)
 textBox.appendChild(hintEl)
+// 顶部两个额度位：挂在挂件盒上方的独立小面板（不随泡泡内容切换而消失）
+var topBar = document.createElement('div')
+topBar.className = 'dshwv-topbar'
+root.appendChild(topBar)
 
 var bubbleBox = document.createElement('div')
 bubbleBox.className = 'dshwv-pop'
@@ -17849,6 +17928,125 @@ function apiPlanSummary(modelId) {
   if (p.level) s += ' · ' + p.level
   return s
 }
+// —— 顶部两个额度位（v0.5.0）——
+function apiPctShort(v) {
+  if (v === null || v === undefined) return '--'
+  var n = Number(v)
+  if (!isFinite(n)) return '--'
+  return n.toFixed(1).replace(/\.0$/, '') + '%'
+}
+function apiCodexTopText(c) {
+  if (!c) return 'Codex 读取中…'
+  if (!c.ok) return 'Codex ' + (c.disabled ? '统计已关闭' : (c.error || '无数据'))
+  var w = c.windows || {}
+  var parts = []
+  if (w.primary) parts.push(apiCodexWinLabel(w.primary, 0) + ' ' + apiPctShort(w.primary.usedPct))
+  if (w.secondary) parts.push(apiCodexWinLabel(w.secondary, 1) + ' ' + apiPctShort(w.secondary.usedPct))
+  if (parts.length) return 'Codex ' + parts.join(' · ')
+  return 'Codex 今日 ' + apiFmtTokens(c.todayTokens) + ' tokens'
+}
+function apiKiroBreakdownText(b) {
+  b = b || {}
+  var seg = String(b.name || 'Credit') + ' ' + apiPctShort(b.usedPct)
+  if (Number(b.limit) > 0) seg += ' (' + apiFmtQuotaNum(b.used) + '/' + apiFmtQuotaNum(b.limit) + ')'
+  return seg
+}
+function apiKiroResetShort(ts) {
+  if (!ts) return ''
+  var d = new Date(Number(ts))
+  if (isNaN(d.getTime())) return ''
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' 重置'
+}
+function apiKiroTopText(k) {
+  if (!k) return 'Kiro 读取中…'
+  if (!k.ok) return 'Kiro ' + (k.error || '读取失败')
+  var list = Array.isArray(k.breakdowns) ? k.breakdowns : []
+  var parts = []
+  for (var i = 0; i < list.length; i++) parts.push(apiKiroBreakdownText(list[i]))
+  var s = 'Kiro' + (k.planName ? ' ' + k.planName : '') + ' · ' + parts.join(' · ')
+  var rt = apiKiroResetShort(k.resetAt)
+  if (rt) s += ' · ' + rt
+  if (k.source === 'kiro-ide') s += ' · IDE缓存'
+  return s
+}
+function apiKiroRowText(am) {
+  var k = am && am.kiro
+  if (!k) return '读取中…'
+  if (!k.ok) return '⚠ ' + (k.error || '未找到 Kiro 额度')
+  var list = k.breakdowns || []
+  var parts = []
+  for (var i = 0; i < list.length; i++) parts.push(apiKiroBreakdownText(list[i]))
+  var s = parts.join(' · ')
+  if (k.planName) s = k.planName + ' · ' + s
+  if (k.source === 'kiro-ide') s += '（IDE 缓存）'
+  return s
+}
+function apiPlanTopText(src) {
+  var p = src && src.plan
+  if (!p) return ''
+  if (!p.ok) return p.hide ? '' : ('⚠ ' + (p.error || '读取失败'))
+  if (p.windows && p.windows.length) {
+    var parts = []
+    for (var i = 0; i < p.windows.length; i++) {
+      var w = p.windows[i] || {}
+      parts.push((w.label ? w.label + ' ' : '') + apiPctShort(w.usedPct))
+    }
+    return parts.join(' · ')
+  }
+  return apiPlanSummary(src.id)
+}
+function apiTopSourceText(src) {
+  if (!src) return ''
+  var name = String(src.name || src.id || '')
+  if (src.codex) return apiCodexTopText(src.codex)
+  if (src.kiro) return apiKiroTopText(src.kiro)
+  if (src.error) return name + ' ⚠ ' + src.error
+  if (src.plan) {
+    var pt = apiPlanTopText(src)
+    if (pt) return name + ' ' + pt
+  }
+  if (src.quota && src.quota.on) {
+    var qs = apiQuotaSummary(src.id)
+    if (qs) return name + ' ' + qs
+  }
+  if (src.balance !== null && src.balance !== undefined) {
+    var s = name + ' ' + apiFmtMoney(src.balance, src.currency)
+    if (typeof src.total === 'number' && isFinite(src.total)) s += ' / ' + apiFmtMoney(src.total, src.currency)
+    return s
+  }
+  return name + ' —'
+}
+function apiRenderTopSlots() {
+  if (!topBar) return
+  var srcs = []
+  if (Array.isArray(apiTopSources)) {
+    for (var i = 0; i < apiTopSources.length; i++) if (apiTopSources[i]) srcs.push(apiTopSources[i])
+  }
+  if (srcs.length > 2) srcs = srcs.slice(0, 2)
+  while (topBar.firstChild) topBar.removeChild(topBar.firstChild)
+  if (!srcs.length) {
+    topBar.classList.remove('dshwv-topbar-on')
+    return
+  }
+  for (var j = 0; j < srcs.length; j++) {
+    var row = document.createElement('div')
+    row.className = 'dshwv-toprow'
+    row.textContent = apiTopSourceText(srcs[j])
+    topBar.appendChild(row)
+  }
+  // 挂件靠近视口顶部时把面板翻到下方，避免被屏幕顶边裁掉
+  try {
+    var r = root.getBoundingClientRect()
+    if (r.top < 90) {
+      topBar.style.bottom = 'auto'
+      topBar.style.top = 'calc(100% + 4px)'
+    } else {
+      topBar.style.bottom = 'calc(100% + 4px)'
+      topBar.style.top = 'auto'
+    }
+  } catch (err) {}
+  topBar.classList.add('dshwv-topbar-on')
+}
 function bubbleIsModelMod(m) { return !!(m && m.modelId && m.modelId !== 'deepseek') }
 function bubbleContentTokenMap(m) {
   m = m || {}
@@ -19140,6 +19338,7 @@ function render() {
     hint = '已用 ' + (state.todayUsage !== null && state.todayUsage !== undefined ? fmt(state.todayUsage, state.todayUsageCurrency || state.currency) : '--')
   }
   amountEl.textContent = amount
+  apiRenderTopSlots()
   if (bubbleRandomActive && bubbleRandomLines) {
     applyBubbleLines(bubbleRandomLines)
   } else {
@@ -19147,7 +19346,6 @@ function render() {
     labelEl.textContent = '剩余 · ' + (state.sourceName || 'DeepSeek')
     setHint(hint)
   }
-  applyFixLink()
   // 注意:不在泡泡显示期间整泡重绘(内容在用户观看时保持稳定);
   // 数值/峰谷等更新由“泡泡消失→下一次显示”时的渲染自然采用最新 state
 }

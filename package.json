@@ -1,6 +1,6 @@
 {
   "name": "dsh-whale-widget-custom",
-  "version": "0.4.3-custom.1",
+  "version": "0.5.0-custom.1",
   "description": "DSH 小鲸鱼记账挂件个人定制版：支持挂件主余额来源切换、自定义余额/账单接口与自定义构建。",
   "keywords": [
     "dsh",
