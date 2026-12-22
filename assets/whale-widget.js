@@ -10631,8 +10631,8 @@ function renderBubblePal() {
   ]
   // 顶部两个额度位：原生泡泡模块（内容来自宿主 topSources；在「模型 → 顶部显示 1/2」选来源）
   if (apiTopSupported) {
-    defs.push({ key: 'top1', label: '顶部额度 1', pin: true, cb: function () { bubbleModuleAdd({ type: 'top1', size: 5, tpl: '{top_short}' }) } })
-    defs.push({ key: 'top2', label: '顶部额度 2', pin: true, cb: function () { bubbleModuleAdd({ type: 'top2', size: 5, tpl: '{top_short}' }) } })
+    defs.push({ key: 'top1', label: '顶部额度 1', pin: true, cb: function () { bubbleModuleAdd({ type: 'top1', size: 2, tpl: '{top_short}' }) } })
+    defs.push({ key: 'top2', label: '顶部额度 2', pin: true, cb: function () { bubbleModuleAdd({ type: 'top2', size: 2, tpl: '{top_short}' }) } })
   }
   for (var i = 0; i < defs.length; i++) {
     (function (d) {
@@ -10954,8 +10954,8 @@ function bubblePaletteModule(key) {
   if (key === 'peak') return { type: 'peak', size: 4, peakColor: '#e0433f', offColor: '#2fa24c', tpl: '{status}' }
   if (key === 'nextpeak') return { type: 'peak', size: 6, bold: true, peakStyle: 'count', peakColor: '#e0433f', offColor: '#2fa24c', tpl: '{countdown}' }
   if (key === 'session') return { type: 'session', size: 4, bold: true, tpl: '{session}', len: WAIT_SESSION_MAX }
-  if (key === 'top1') return { type: 'top1', size: 5, tpl: '{top_short}' }
-  if (key === 'top2') return { type: 'top2', size: 5, tpl: '{top_short}' }
+  if (key === 'top1') return { type: 'top1', size: 2, tpl: '{top_short}' }
+  if (key === 'top2') return { type: 'top2', size: 2, tpl: '{top_short}' }
   if (key === 'link') return { type: 'link', text: '打开链接', url: '', size: 6, color: '#2f4488' }
   if (key === 'randimg') return { type: 'randimg', imgs: [], imgScale: 1 }
   // 自定义 API 模型的余额模块（palette key = bal:<modelId>）
@@ -18059,6 +18059,12 @@ function apiTopSourceShortText(src) {
     if (!k) return 'Kiro 读取中…'
     if (!k.ok) return 'Kiro ' + (k.error || '读取失败')
     var list = k.breakdowns || []
+    if (list.length === 1) {
+      var b0 = list[0] || {}
+      var seg0 = apiPctShort(b0.usedPct)
+      if (Number(b0.limit) > 0) seg0 += ' (' + apiFmtQuotaNum(b0.used) + '/' + apiFmtQuotaNum(b0.limit) + ')'
+      return 'Kiro ' + seg0
+    }
     var parts2 = []
     for (var i = 0; i < list.length; i++) {
       var b = list[i] || {}
