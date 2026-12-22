@@ -6,7 +6,7 @@
 
 - **Codex 额度**：读取 `~/.codex/sessions` 的本地会话与 `rate_limits` 快照，展示 5h / 周窗口的已用百分比；无需添加 Codex 模型即可在顶部显示。
 - **Kiro 额度**：优先读取 Kiro CLI 的本地登录态，调用 Kiro 官方额度接口（OIDC 刷新 + `Get-Usage-Limits`）；读不到时回退到 Kiro IDE 的本地用量快照。支持展示 Credit 已用 / 总量、重置日期与套餐名。
-- **顶部两个额度位**：在「小鲸鱼记账 → 模型」里可选任意两个来源（DeepSeek / Codex / Kiro / 任意自定义模型）显示在鲸鱼泡泡上方；配置存 `.dshw-api.json` 的 `topSlots`。
+- **顶部两个额度位**：在「小鲸鱼记账 → 模型」里可选任意两个来源（DeepSeek / Codex / Kiro / 任意自定义模型）；点一下鲸鱼、泡泡打开时显示在泡泡上方，泡泡关闭时隐藏。配置存 `.dshw-api.json` 的 `topSlots`。
 - 新增 `Kiro（本地额度）` 厂商模板（kind=kiro），可在模型列表里单独查看；「测试连通性」返回本地额度摘要。
 - 顶部额度行在自定义泡泡 / 动图 / 消耗提示期间自动隐藏，避免叠字。
 
