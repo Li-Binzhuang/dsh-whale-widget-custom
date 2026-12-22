@@ -653,7 +653,7 @@ var css = [
   // 顶部两个额度位（v0.5.0）：独立于泡泡内容的常驻小面板，位于挂件盒上方；
   // 这样自定义泡泡 / 动图 / 消耗提示都不会挤掉或盖住它，也不占用泡泡里的文字区。
   '.dshwv-topbar{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);display:none;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:150px;max-width:min(360px,calc(100vw - 16px));padding:4px 8px;border-radius:10px;background:rgba(255,255,255,.92);border:1px solid rgba(32,49,112,.22);box-shadow:0 4px 12px rgba(0,0,0,.12);pointer-events:none;z-index:3;box-sizing:border-box}',
-  '.dshwv-topbar.dshwv-topbar-on{display:flex}',
+  '.dshwv-pop.dshwv-pop-open .dshwv-topbar.dshwv-topbar-on{display:flex}',
   '.dshwv-toprow{font-size:clamp(10px,calc(var(--dshw-base) * .044),13px);font-weight:600;color:#5c74b0;line-height:1.25;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em;text-align:center}',
   '.dshwv-menu-btn{position:absolute;top:calc(40.55% + 4px);right:4px;width:26px;height:26px;border:none;border-radius:6px;background:rgba(32,49,112,.85);cursor:pointer;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;z-index:2;opacity:0;transition:opacity .15s ease}',
   '.dshwv-menu-btn.dshwv-menu-btn-visible{opacity:1}',
@@ -13992,10 +13992,10 @@ hintEl.className = 'dshwv-hint'
 textBox.appendChild(labelEl)
 textBox.appendChild(amountEl)
 textBox.appendChild(hintEl)
-// 顶部两个额度位：挂在挂件盒上方的独立小面板（不随泡泡内容切换而消失）
+// 顶部两个额度位：挂在泡泡（.dshwv-pop）上方的独立小面板；
+// 只有泡泡打开（dshwv-pop-open）时才显示 —— 即「点一下鲸鱼后出现」。
 var topBar = document.createElement('div')
 topBar.className = 'dshwv-topbar'
-root.appendChild(topBar)
 
 var bubbleBox = document.createElement('div')
 bubbleBox.className = 'dshwv-pop'
@@ -14022,6 +14022,7 @@ bubbleBox.appendChild(gifEl)
 var gifFailed = false
 gifEl.onerror = function () { gifFailed = true }
 bubbleBox.appendChild(textBox)
+bubbleBox.appendChild(topBar)
 bubbleBox.addEventListener('click', function (e) {
   e.stopPropagation()
   if (!bubbleShown) return
@@ -18041,17 +18042,9 @@ function apiRenderTopSlots() {
     row.textContent = apiTopSourceText(srcs[j])
     topBar.appendChild(row)
   }
-  // 挂件靠近视口顶部时把面板翻到下方，避免被屏幕顶边裁掉
-  try {
-    var r = root.getBoundingClientRect()
-    if (r.top < 90) {
-      topBar.style.bottom = 'auto'
-      topBar.style.top = 'calc(100% + 4px)'
-    } else {
-      topBar.style.bottom = 'calc(100% + 4px)'
-      topBar.style.top = 'auto'
-    }
-  } catch (err) {}
+  // 始终贴在泡泡上方；显示/隐藏由 .dshwv-pop-open 控制（点一下鲸鱼才出现）
+  topBar.style.bottom = 'calc(100% + 4px)'
+  topBar.style.top = 'auto'
   topBar.classList.add('dshwv-topbar-on')
 }
 function bubbleIsModelMod(m) { return !!(m && m.modelId && m.modelId !== 'deepseek') }
