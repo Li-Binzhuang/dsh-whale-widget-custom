@@ -650,11 +650,6 @@ var css = [
   '.dshwv-period{font-size:calc(var(--dshw-u) * 104);font-weight:800;line-height:1.05}',
   '.dshwv-wrap{white-space:normal;max-width:calc(var(--dshw-u) * 560);line-height:1.2}',
   '.dshwv-hint{font-size:calc(var(--dshw-u) * 46);color:#9fb0d9;letter-spacing:.02em;margin-top:calc(var(--dshw-u) * 7);min-height:calc(var(--dshw-u) * 52);line-height:1.15}',
-  // 顶部两个额度位（v0.5.0）：独立于泡泡内容的常驻小面板，位于挂件盒上方；
-  // 这样自定义泡泡 / 动图 / 消耗提示都不会挤掉或盖住它，也不占用泡泡里的文字区。
-  '.dshwv-topbar{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);display:none;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:150px;max-width:min(360px,calc(100vw - 16px));padding:4px 8px;border-radius:10px;background:rgba(255,255,255,.92);border:1px solid rgba(32,49,112,.22);box-shadow:0 4px 12px rgba(0,0,0,.12);pointer-events:none;z-index:3;box-sizing:border-box}',
-  '.dshwv-pop.dshwv-pop-open .dshwv-topbar.dshwv-topbar-on{display:flex}',
-  '.dshwv-toprow{font-size:clamp(10px,calc(var(--dshw-base) * .044),13px);font-weight:600;color:#5c74b0;line-height:1.25;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em;text-align:center}',
   '.dshwv-menu-btn{position:absolute;top:calc(40.55% + 4px);right:4px;width:26px;height:26px;border:none;border-radius:6px;background:rgba(32,49,112,.85);cursor:pointer;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;z-index:2;opacity:0;transition:opacity .15s ease}',
   '.dshwv-menu-btn.dshwv-menu-btn-visible{opacity:1}',
   '.dshwv-menu-btn span{display:block;width:14px;height:2px;background:#fff;border-radius:1px}',
@@ -4756,8 +4751,9 @@ function apiModelsFetch(tries) {
           try { if (usagePanelOpen && usageSet !== null) rebuildUsageSubShell() } catch (err) {}
           try { renderBubblePal() } catch (err) {}
         }
-        // 顶部两个额度位的数据可能变了：立刻重绘泡泡
+        // 顶部两个额度位的数据可能变了：立刻重绘泡泡（含正在打开的自定义模块泡泡）
         try { render() } catch (err) {}
+        try { bubbleTopModulesRefresh() } catch (err) {}
         apiModelsFlushWaiters()
         return
       }
@@ -4791,6 +4787,7 @@ function postApiModels(body, cb) {
       if (d && d.topSlots !== undefined) apiTopSlots = apiNormalizeTopSlots(d.topSlots)
       if (d && Array.isArray(d.topSources)) apiTopSources = d.topSources
       if (d && (d.topSlots !== undefined || d.topSources !== undefined)) apiTopSupported = true
+      try { bubbleTopModulesRefresh() } catch (err) {}
       if (cb) cb(d)
     })
     .catch(function () { if (cb) cb(null) })
@@ -5533,7 +5530,7 @@ function buildUsageSettingsArea() {
     var topHint = document.createElement('div')
     topHint.className = 'dshwv-usage-hint'
     topHint.style.margin = '0 0 4px'
-    topHint.textContent = '顶部显示：可选任意两个来源（Codex / Kiro 无需先加模型）'
+    topHint.textContent = '顶部额度模块：选两个来源（在泡泡编辑器里加「顶部额度 1/2」模块）'
     usagePanel.appendChild(topHint)
     var addTopSlotRow = function (label, idx) {
       var row = document.createElement('div')
@@ -5546,7 +5543,7 @@ function buildUsageSettingsArea() {
       var sel = apiSelectEl(topOpts, apiTopSlots[idx] || '')
       sel.style.flex = '1 1 auto'
       sel.style.minWidth = '0'
-      sel.title = '选择显示在挂件上方的额度来源（最多两个）'
+      sel.title = '选择「顶部额度 1/2」模块显示的来源（最多两个）'
       sel.addEventListener('change', function () {
         var next = apiTopSlots.slice()
         next[idx] = sel.value
@@ -5567,8 +5564,8 @@ function buildUsageSettingsArea() {
       row.appendChild(sel)
       usagePanel.appendChild(row)
     }
-    addTopSlotRow('顶部显示 1', 0)
-    addTopSlotRow('顶部显示 2', 1)
+    addTopSlotRow('顶部额度 1', 0)
+    addTopSlotRow('顶部额度 2', 1)
   }
   if (!apiModelsLoaded) {
     var ld = document.createElement('div')
@@ -9247,6 +9244,8 @@ function bubbleModuleSummary(m) {
   if (m.type === 'session') return '对话名' + (Number(m.len) > 0 ? '(保留 ' + Math.round(Number(m.len)) + ' 字)' : '(不截断)')
   if (m.type === 'quota') return '额度·' + ((apiModelById(m.modelId) || {}).name || m.modelId)
   if (m.type === 'plan') return bubblePlanModuleLabel(m)
+  if (m.type === 'top1') return '顶部额度 1'
+  if (m.type === 'top2') return '顶部额度 2'
   if (m.type === 'peak' || m.type === 'nextpeak') return bubblePeakModuleLabel(m)
   if (m.type === 'image') return '图片/动图'
   if (m.type === 'randimg') return '随机图片' + (m.imgs && m.imgs.length ? '(' + m.imgs.length + '张)' : '(空)')
@@ -9268,6 +9267,8 @@ function bubbleModuleListLabel(m) {
   if (m.type === 'session') return '对话名' + (Number(m.len) > 0 ? '(保留 ' + Math.round(Number(m.len)) + ' 字)' : '(不截断)')
   if (m.type === 'quota') return '额度·' + ((apiModelById(m.modelId) || {}).name || m.modelId)
   if (m.type === 'plan') return bubblePlanModuleLabel(m)
+  if (m.type === 'top1') return '顶部额度 1'
+  if (m.type === 'top2') return '顶部额度 2'
   if (m.type === 'peak' || m.type === 'nextpeak') return bubblePeakModuleLabel(m)
   if (m.type === 'image') return '图片/动图'
   if (m.type === 'randimg') return '随机图片' + (m.imgs && m.imgs.length ? '(' + m.imgs.length + '张)' : '(空)')
@@ -10409,8 +10410,13 @@ function openQuickModuleEditor(m, anchorBtn) {
     var isModelBal = bubbleIsModelMod(m) && (m.type === 'balance' || m.type === 'today')
     var isModelQuota = bubbleIsModelMod(m) && m.type === 'quota'
     var isModelPlan = bubbleIsModelMod(m) && m.type === 'plan'
+    var isTop = (m.type === 'top1' || m.type === 'top2')
     inp.placeholder = isModelPlan ? '例: {plan} 额度 · {plan_reset} 刷新时间' : (isModelQuota ? '例: 额度 {quota} · 剩 {quota_left}' : (isModelBal ? '例: {balance} 或 今日 {today}' : (m.type === 'balance' ? '例: {balance_ds}' : (m.type === 'bonus' ? '例: {bonus_ds} 或 赠金 {bonus_ds}' : (m.type === 'recharge' ? '例: {recharge_ds} 或 余额 {recharge_ds}' : (m.type === 'today' ? '例: 今日已用 {expense_ds}' : (m.type === 'session' ? '例: {session} 或 当前对话 {session}' : (bubbleIsPeakCount(m) ? '例: 距空闲 {countdown}' : '例: 当前 {status}'))))))))
     inp.title = '可用占位符(英文): ' + (isModelPlan ? '{plan} 额度 / {plan_left} 剩余 / {plan_reset} 刷新时间（多窗口时随「显示样式」所选窗口变化）' : (isModelQuota ? '{quota} / {quota_used} / {quota_left} / {quota_total} / {quota_reset}' : (isModelBal ? '{balance} / {today}' : (m.type === 'peak' || m.type === 'nextpeak' ? '{status} / {countdown}' : (m.type === 'balance' ? '{balance_ds}' : (m.type === 'bonus' ? '{bonus_ds}' : (m.type === 'recharge' ? '{recharge_ds}' : (m.type === 'today' ? '{expense_ds}' : (m.type === 'session' ? '{session} 当前对话名（按「保留长度」截断）' : '{expense_ds}')))))))))
+    if (isTop) {
+      inp.placeholder = '例: {top_short}'
+      inp.title = '可用占位符(英文): {top} 完整额度摘要 / {top_short} 紧凑摘要 / {top_name} 来源名'
+    }
     inp.addEventListener('input', function () { m.tpl = inp.value; changed() })
     r.appendChild(inp)
     var qb2 = document.createElement('button')
@@ -10623,6 +10629,11 @@ function renderBubblePal() {
     { key: 'image', label: '图片/动图', cb: function () { bubblePickImageToAdd() } },
     { key: 'randimg', label: '随机图片', cb: function () { bubbleModuleNew({ type: 'randimg', imgs: [], imgScale: 1 }) } },
   ]
+  // 顶部两个额度位：原生泡泡模块（内容来自宿主 topSources；在「模型 → 顶部显示 1/2」选来源）
+  if (apiTopSupported) {
+    defs.push({ key: 'top1', label: '顶部额度 1', pin: true, cb: function () { bubbleModuleAdd({ type: 'top1', size: 5, tpl: '{top_short}' }) } })
+    defs.push({ key: 'top2', label: '顶部额度 2', pin: true, cb: function () { bubbleModuleAdd({ type: 'top2', size: 5, tpl: '{top_short}' }) } })
+  }
   for (var i = 0; i < defs.length; i++) {
     (function (d) {
       var chip = document.createElement('div')
@@ -10837,7 +10848,7 @@ function bubbleModuleEdit(m, anchorBtn) {
     if (m && (m.type === 'text' || m.type === 'link')) { openQuickTextEditor(m, anchorBtn); return }
     // v769：对话名也走悬浮编辑（像文本那样边改边看效果），不再开整窗编辑器
     // v782：赠金 / 充值余额同样是内置数值模块 ⇒ 也走悬浮编辑（内容锁定，只调字号/颜色/模板）
-    if (m && (m.type === 'balance' || m.type === 'bonus' || m.type === 'recharge' || m.type === 'today' || m.type === 'peak' || m.type === 'nextpeak' || m.type === 'session')) { openQuickModuleEditor(m, anchorBtn); return }
+    if (m && (m.type === 'balance' || m.type === 'bonus' || m.type === 'recharge' || m.type === 'today' || m.type === 'peak' || m.type === 'nextpeak' || m.type === 'session' || m.type === 'top1' || m.type === 'top2')) { openQuickModuleEditor(m, anchorBtn); return }
     openModuleEditor(m, function (saved) { if (saved) renderBubblePv() })
   } catch (err) {}
 }
@@ -10943,6 +10954,8 @@ function bubblePaletteModule(key) {
   if (key === 'peak') return { type: 'peak', size: 4, peakColor: '#e0433f', offColor: '#2fa24c', tpl: '{status}' }
   if (key === 'nextpeak') return { type: 'peak', size: 6, bold: true, peakStyle: 'count', peakColor: '#e0433f', offColor: '#2fa24c', tpl: '{countdown}' }
   if (key === 'session') return { type: 'session', size: 4, bold: true, tpl: '{session}', len: WAIT_SESSION_MAX }
+  if (key === 'top1') return { type: 'top1', size: 5, tpl: '{top_short}' }
+  if (key === 'top2') return { type: 'top2', size: 5, tpl: '{top_short}' }
   if (key === 'link') return { type: 'link', text: '打开链接', url: '', size: 6, color: '#2f4488' }
   if (key === 'randimg') return { type: 'randimg', imgs: [], imgScale: 1 }
   // 自定义 API 模型的余额模块（palette key = bal:<modelId>）
@@ -12571,6 +12584,8 @@ function moduleTypeName(t, m) {
   if (t === 'bonus') return '赠金'
   if (t === 'recharge') return '充值余额'
   if (t === 'today') return '今日已用'
+  if (t === 'top1') return '顶部额度 1'
+  if (t === 'top2') return '顶部额度 2'
   if (t === 'session') return '对话名'
   if (t === 'peak' || t === 'nextpeak') {
     // 峰谷模块按显示样式给名(倒计时/简洁等);无模块对象时退回通用名
@@ -13992,10 +14007,6 @@ hintEl.className = 'dshwv-hint'
 textBox.appendChild(labelEl)
 textBox.appendChild(amountEl)
 textBox.appendChild(hintEl)
-// 顶部两个额度位：挂在泡泡（.dshwv-pop）上方的独立小面板；
-// 只有泡泡打开（dshwv-pop-open）时才显示 —— 即「点一下鲸鱼后出现」。
-var topBar = document.createElement('div')
-topBar.className = 'dshwv-topbar'
 
 var bubbleBox = document.createElement('div')
 bubbleBox.className = 'dshwv-pop'
@@ -14022,7 +14033,6 @@ bubbleBox.appendChild(gifEl)
 var gifFailed = false
 gifEl.onerror = function () { gifFailed = true }
 bubbleBox.appendChild(textBox)
-bubbleBox.appendChild(topBar)
 bubbleBox.addEventListener('click', function (e) {
   e.stopPropagation()
   if (!bubbleShown) return
@@ -18023,35 +18033,81 @@ function apiTopSourceText(src) {
   }
   return name + ' —'
 }
-function apiRenderTopSlots() {
-  if (!topBar) return
-  if (!apiTopSupported) { topBar.classList.remove('dshwv-topbar-on'); return }
-  var srcs = []
-  if (Array.isArray(apiTopSources)) {
-    for (var i = 0; i < apiTopSources.length; i++) if (apiTopSources[i]) srcs.push(apiTopSources[i])
+function apiCodexWinShortLabel(w, idx) {
+  if (w && w.windowMinutes) {
+    if (w.windowMinutes >= 1440) return '周'
+    return apiCodexWinLabel(w, idx)
   }
-  if (srcs.length > 2) srcs = srcs.slice(0, 2)
-  while (topBar.firstChild) topBar.removeChild(topBar.firstChild)
-  if (!srcs.length) {
-    topBar.classList.remove('dshwv-topbar-on')
-    return
+  return idx === 0 ? '5h' : '周'
+}
+function apiTopSourceShortText(src) {
+  if (!src) return '—'
+  var name = String(src.name || src.id || '')
+  if (src.codex) {
+    var c = src.codex
+    if (!c) return 'Codex 读取中…'
+    if (!c.ok) return 'Codex ' + (c.disabled ? '已关闭' : (c.error || '无数据'))
+    var w = c.windows || {}
+    var parts = []
+    if (w.primary) parts.push(apiCodexWinShortLabel(w.primary, 0) + ' ' + apiPctShort(w.primary.usedPct))
+    if (w.secondary) parts.push(apiCodexWinShortLabel(w.secondary, 1) + ' ' + apiPctShort(w.secondary.usedPct))
+    if (parts.length) return 'Codex ' + parts.join(' · ')
+    return 'Codex 今日 ' + apiFmtTokens(c.todayTokens)
   }
-  for (var j = 0; j < srcs.length; j++) {
-    var row = document.createElement('div')
-    row.className = 'dshwv-toprow'
-    row.textContent = apiTopSourceText(srcs[j])
-    topBar.appendChild(row)
+  if (src.kiro) {
+    var k = src.kiro
+    if (!k) return 'Kiro 读取中…'
+    if (!k.ok) return 'Kiro ' + (k.error || '读取失败')
+    var list = k.breakdowns || []
+    var parts2 = []
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i] || {}
+      var seg = String(b.name || 'Credit') + ' ' + apiPctShort(b.usedPct)
+      if (Number(b.limit) > 0) seg += ' (' + apiFmtQuotaNum(b.used) + '/' + apiFmtQuotaNum(b.limit) + ')'
+      parts2.push(seg)
+    }
+    return 'Kiro ' + parts2.join(' · ')
   }
-  // 始终贴在泡泡上方；显示/隐藏由 .dshwv-pop-open 控制（点一下鲸鱼才出现）
-  topBar.style.bottom = 'calc(100% + 4px)'
-  topBar.style.top = 'auto'
-  topBar.classList.add('dshwv-topbar-on')
+  if (src.error) return name + ' ⚠ ' + src.error
+  if (src.plan) {
+    var pt = apiPlanTopText(src)
+    if (pt) return name + ' ' + pt
+  }
+  if (src.quota && src.quota.on) {
+    var qs = apiQuotaPctText(src.id)
+    return name + ' ' + qs
+  }
+  if (src.balance !== null && src.balance !== undefined) {
+    var s = name + ' ' + apiFmtMoney(src.balance, src.currency)
+    if (typeof src.total === 'number' && isFinite(src.total)) s += '/' + apiFmtMoney(src.total, src.currency)
+    return s
+  }
+  return name + ' —'
+}
+function bubbleTopSlotSource(m) {
+  if (!m) return null
+  var idx = m.type === 'top2' ? 1 : (m.type === 'top1' ? 0 : -1)
+  if (idx < 0) return null
+  var arr = Array.isArray(apiTopSources) ? apiTopSources : []
+  return arr[idx] || null
+}
+function bubbleTopAutoText(m) {
+  var src = bubbleTopSlotSource(m)
+  return src ? apiTopSourceShortText(src) : '—'
 }
 function bubbleIsModelMod(m) { return !!(m && m.modelId && m.modelId !== 'deepseek') }
 function bubbleContentTokenMap(m) {
   m = m || {}
   var v = ''
   var map = {}
+  // 顶部额度模块（top1/top2）：内容来自宿主下发的 topSources，原生模块可自由排版/改字号/改模板
+  if (m.type === 'top1' || m.type === 'top2') {
+    var srcTop = bubbleTopSlotSource(m)
+    map['top'] = srcTop ? apiTopSourceText(srcTop) : '—'
+    map['top_short'] = srcTop ? apiTopSourceShortText(srcTop) : '—'
+    map['top_name'] = srcTop && srcTop.name ? String(srcTop.name) : '—'
+    return map
+  }
   // 自定义模型模块：{balance}/{today} 取该模型自己的数据，并兼容旧的 _ds 写法
   if (bubbleIsModelMod(m) && (m.type === 'balance' || m.type === 'today' || m.type === 'quota' || m.type === 'plan')) {
     map['balance'] = apiModelBalanceText(m.modelId)
@@ -18102,6 +18158,12 @@ function bubbleTplHelpItems(m) {
   m = m || {}
   var arr = []
   function add(k, d) { arr.push({ k: '{' + k + '}', d: d }) }
+  if (m.type === 'top1' || m.type === 'top2') {
+    add('top', '完整额度摘要（含套餐/重置等）')
+    add('top_short', '紧凑额度摘要（推荐）')
+    add('top_name', '来源名称（如 Codex / Kiro / 模型名）')
+    return arr
+  }
   if (bubbleIsModelMod(m) && (m.type === 'balance' || m.type === 'today' || m.type === 'quota' || m.type === 'plan')) {
     if (m.type !== 'quota' && m.type !== 'plan') {
       add('balance', '该模型的余额')
@@ -18515,6 +18577,9 @@ function bubblePeakRowApply(x, peak) {
 function bubbleRowContentOf(mod) {
   mod = mod || {}
   if (mod.type === 'nextpeak' || (mod.type === 'peak' && bubbleIsPeakCount(mod))) return { txt: bubbleCountTextOf(mod), line: null }
+  if (mod.type === 'top1' || mod.type === 'top2') {
+    return { txt: bubbleContentText(mod, bubbleTopAutoText(mod)), line: null }
+  }
   if (mod.type === 'balance') {
     var bv = bubbleIsModelMod(mod) ? apiModelBalanceText(mod.modelId) : bubbleAmountText()
     return { txt: bubbleContentText(mod, bv), line: null }
@@ -18859,6 +18924,17 @@ function bubbleRenderModules(mods) {
     amountEl.style.display = 'none'
     hintEl.style.display = 'none'
     bubbleRowsTo(textBox, mods)
+  } catch (err) {}
+}
+// 当前打开的自定义模块泡泡里若有「顶部额度」模块，topSources 变化后就地重绘（不关闭泡泡）
+function bubbleTopModulesRefresh() {
+  try {
+    if (!bubbleShown) return
+    if (!Array.isArray(bubbleLiveMods) || !bubbleLiveMods.length) return
+    for (var i = 0; i < bubbleLiveMods.length; i++) {
+      var t = bubbleLiveMods[i] && bubbleLiveMods[i].type
+      if (t === 'top1' || t === 'top2') { bubbleRowsTo(textBox, bubbleLiveMods); return }
+    }
   } catch (err) {}
 }
 // 编辑器真实泡泡预览:用与真实相同的宽度 B 排版(保证换行判定一致),
@@ -19338,7 +19414,6 @@ function render() {
     hint = '已用 ' + (state.todayUsage !== null && state.todayUsage !== undefined ? fmt(state.todayUsage, state.todayUsageCurrency || state.currency) : '--')
   }
   amountEl.textContent = amount
-  apiRenderTopSlots()
   if (bubbleRandomActive && bubbleRandomLines) {
     applyBubbleLines(bubbleRandomLines)
   } else {
