@@ -4656,6 +4656,8 @@ var apiPrimary = 'deepseek'
 var apiTopSlots = ['', '']
 // 宿主已整理好的顶部来源条目（与 apiTopSlots 一一对应，空位为 null）
 var apiTopSources = []
+// 老宿主不返回 topSlots/topSources：先隐藏顶部设置入口，重启宿主后再出现
+var apiTopSupported = false
 var apiAlertFired = {} // modelId+阈值 → 已弹过（低于阈值后恢复会复位）
 var apiBudgetFired = {} // modelId+当日+金额 → 已弹过
 var apiBudgetUnitWarned = {} // modelId → 已因「今日已用与预算阈值币种不一致且没有汇率」跳过比较并告警过
@@ -4742,6 +4744,7 @@ function apiModelsFetch(tries) {
         apiPrimary = apiNormalizePrimary(d.primary)
         if (d.topSlots !== undefined) apiTopSlots = apiNormalizeTopSlots(d.topSlots)
         if (Array.isArray(d.topSources)) apiTopSources = d.topSources
+        if (d.topSlots !== undefined || d.topSources !== undefined) apiTopSupported = true
         apiModelsLoaded = true
         apiModelsError = ''
         apiModelsLoading = false
@@ -4787,6 +4790,7 @@ function postApiModels(body, cb) {
       if (d && d.primary !== undefined) apiPrimary = apiNormalizePrimary(d.primary)
       if (d && d.topSlots !== undefined) apiTopSlots = apiNormalizeTopSlots(d.topSlots)
       if (d && Array.isArray(d.topSources)) apiTopSources = d.topSources
+      if (d && (d.topSlots !== undefined || d.topSources !== undefined)) apiTopSupported = true
       if (cb) cb(d)
     })
     .catch(function () { if (cb) cb(null) })
@@ -5522,48 +5526,50 @@ function buildUsageSettingsArea() {
   priRow.appendChild(priSel)
   usagePanel.appendChild(priRow)
   // —— 顶部两个额度位（本分支新增）——
-  // 任意选两个来源（DeepSeek / Codex / Kiro / 任意自定义模型）显示在鲸鱼泡泡上方；
+  // 任意选两个来源（DeepSeek / Codex / Kiro / 任意自定义模型）显示在挂件盒上方；
   // 不选时与旧版完全一致。Codex / Kiro 直接读本机数据，不需要先在模型列表里添加。
-  var topOpts = apiTopOptions()
-  var topHint = document.createElement('div')
-  topHint.className = 'dshwv-usage-hint'
-  topHint.style.margin = '0 0 4px'
-  topHint.textContent = '顶部显示：可选任意两个来源（Codex / Kiro 无需先加模型）'
-  usagePanel.appendChild(topHint)
-  function addTopSlotRow(label, idx) {
-    var row = document.createElement('div')
-    row.className = 'dshwv-audiorow'
-    row.style.margin = '5px 0'
-    var lb = document.createElement('span')
-    lb.textContent = label
-    lb.style.flex = '0 0 auto'
-    row.appendChild(lb)
-    var sel = apiSelectEl(topOpts, apiTopSlots[idx] || '')
-    sel.style.flex = '1 1 auto'
-    sel.style.minWidth = '0'
-    sel.title = '选择显示在鲸鱼泡泡上方的额度来源（最多两个）'
-    sel.addEventListener('change', function () {
-      var next = apiTopSlots.slice()
-      next[idx] = sel.value
-      sel.disabled = true
-      postApiModels({ action: 'set-top-slots', slots: next }, function (d) {
-        if (d && d.ok) {
-          if (d.topSlots !== undefined) apiTopSlots = apiNormalizeTopSlots(d.topSlots)
-          if (Array.isArray(d.models)) apiModels = d.models
-          if (Array.isArray(d.topSources)) apiTopSources = d.topSources
-          try { rebuildUsageSubShell() } catch (err) {}
-          try { render() } catch (err) {}
-        } else {
-          sel.disabled = false
-          topHint.textContent = '⚠ ' + ((d && d.error) || '保存失败')
-        }
+  if (apiTopSupported) {
+    var topOpts = apiTopOptions()
+    var topHint = document.createElement('div')
+    topHint.className = 'dshwv-usage-hint'
+    topHint.style.margin = '0 0 4px'
+    topHint.textContent = '顶部显示：可选任意两个来源（Codex / Kiro 无需先加模型）'
+    usagePanel.appendChild(topHint)
+    var addTopSlotRow = function (label, idx) {
+      var row = document.createElement('div')
+      row.className = 'dshwv-audiorow'
+      row.style.margin = '5px 0'
+      var lb = document.createElement('span')
+      lb.textContent = label
+      lb.style.flex = '0 0 auto'
+      row.appendChild(lb)
+      var sel = apiSelectEl(topOpts, apiTopSlots[idx] || '')
+      sel.style.flex = '1 1 auto'
+      sel.style.minWidth = '0'
+      sel.title = '选择显示在挂件上方的额度来源（最多两个）'
+      sel.addEventListener('change', function () {
+        var next = apiTopSlots.slice()
+        next[idx] = sel.value
+        sel.disabled = true
+        postApiModels({ action: 'set-top-slots', slots: next }, function (d) {
+          if (d && d.ok) {
+            if (d.topSlots !== undefined) apiTopSlots = apiNormalizeTopSlots(d.topSlots)
+            if (Array.isArray(d.models)) apiModels = d.models
+            if (Array.isArray(d.topSources)) apiTopSources = d.topSources
+            try { rebuildUsageSubShell() } catch (err) {}
+            try { render() } catch (err) {}
+          } else {
+            sel.disabled = false
+            topHint.textContent = '⚠ ' + ((d && d.error) || '保存失败')
+          }
+        })
       })
-    })
-    row.appendChild(sel)
-    usagePanel.appendChild(row)
+      row.appendChild(sel)
+      usagePanel.appendChild(row)
+    }
+    addTopSlotRow('顶部显示 1', 0)
+    addTopSlotRow('顶部显示 2', 1)
   }
-  addTopSlotRow('顶部显示 1', 0)
-  addTopSlotRow('顶部显示 2', 1)
   if (!apiModelsLoaded) {
     var ld = document.createElement('div')
     ld.className = 'dshwv-usage-hint'
@@ -18018,6 +18024,7 @@ function apiTopSourceText(src) {
 }
 function apiRenderTopSlots() {
   if (!topBar) return
+  if (!apiTopSupported) { topBar.classList.remove('dshwv-topbar-on'); return }
   var srcs = []
   if (Array.isArray(apiTopSources)) {
     for (var i = 0; i < apiTopSources.length; i++) if (apiTopSources[i]) srcs.push(apiTopSources[i])
