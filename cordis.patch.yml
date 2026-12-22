@@ -1,0 +1,16 @@
+# ============================================================================
+# dsh-whale-widget-custom —— DSH bundle patch（个人定制版）
+# ============================================================================
+# 与 npm 上的 dsh-whale-widget / 本地其它小鲸鱼插件分开命名，避免插件市场更新时
+# 把本目录的 index.js / whale-widget.js 覆盖回原版。
+#
+# 安装 / 重新链接：
+#   dsh plugin --profile web add github:Li-Binzhuang/dsh-whale-widget-custom
+#   或本地开发：dsh plugin --profile web add link:<本目录绝对路径>
+#
+# ⚠️ 同一 DSH profile 内只能安装一个「小鲸鱼」插件：多个插件会争用 /dsh-whale/* 路由。
+# ============================================================================
+
+- insert:
+    - id: dsh-whale-widget-custom
+      name: dsh-whale-widget-custom

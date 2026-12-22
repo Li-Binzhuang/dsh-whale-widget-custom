@@ -1,0 +1,38 @@
+{
+  "name": "dsh-whale-widget-custom",
+  "version": "0.4.3-custom.1",
+  "description": "DSH 小鲸鱼记账挂件个人定制版：支持挂件主余额来源切换、自定义余额/账单接口与自定义构建。",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "balance",
+    "widget",
+    "dsh-whale-widget-custom"
+  ],
+  "type": "module",
+  "main": "lib/index.js",
+  "icon": "./icon.png",
+  "files": [
+    "lib",
+    "assets",
+    "icon.png",
+    "cordis.patch.yml",
+    "README.md",
+    "PROVENANCE.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Li-Binzhuang/dsh-whale-widget-custom.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Li-Binzhuang/dsh-whale-widget-custom/issues"
+  },
+  "homepage": "https://github.com/Li-Binzhuang/dsh-whale-widget-custom#readme",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "license": "MIT"
+}

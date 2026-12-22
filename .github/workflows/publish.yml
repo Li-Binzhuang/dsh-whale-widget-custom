@@ -1,0 +1,67 @@
+name: Release gate
+
+# 本分支不发布 npm（更新检查走 GitHub main 的 package.json）。
+# 这个手动 workflow 只做「发版前门禁」：跑完整审计（含 npm pack 产物检查），
+# 通过后由维护者按需在 GitHub 上打 tag / 创建 Release。
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只跑检查（默认 true；本分支不会自动发布到 npm）'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Guard (must run on main)
+        run: |
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::发布门禁只允许在 main 上触发（当前 ${GITHUB_REF}）"
+            exit 1
+          fi
+          echo "ref = ${GITHUB_REF}（OK）"
+
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+
+      - name: Layer audit (z-index invariants)
+        run: node tools/z-layer-audit.mjs assets/whale-widget.js
+
+      - name: Syntax + dev-path audit
+        run: |
+          node --check lib/index.js
+          node --check lib/accounting.mjs
+          node --check assets/whale-widget.js
+          if grep -n "TestBox" lib/index.js lib/accounting.mjs assets/whale-widget.js; then
+            echo "::error::发布文件里出现了开发机路径"
+            exit 1
+          fi
+          echo "语法与路径检查通过"
+
+      - name: Core invariants audit (incl. packed artifact)
+        run: node tools/ci-audit.mjs
+
+      - name: Dead-settings audit
+        run: node tools/check-dead-settings.mjs
+
+      - name: package.json & version sanity
+        run: |
+          node - <<'NODE'
+          const fs = require('fs')
+          const p = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+          const src = fs.readFileSync('lib/index.js', 'utf8')
+          const build = (src.match(/const BUILD_VERSION = '([^']+)'/) || [])[1]
+          if (p.name !== 'dsh-whale-widget-custom') { console.error('包名意外: ' + p.name); process.exit(1) }
+          if (!/^\d+\.\d+\.\d+/.test(String(p.version))) { console.error('version 不是 semver: ' + p.version); process.exit(1) }
+          if (build !== p.version) { console.error('BUILD_VERSION (' + build + ') 与 package.json (' + p.version + ') 不一致'); process.exit(1) }
+          console.log('package.json OK: ' + p.name + '@' + p.version)
+          NODE

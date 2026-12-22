@@ -1,0 +1,63 @@
+name: CI
+
+# 日常 push / PR 的静态检查。
+# 检查项来自上游的 tools/（图层层级、核心不变量、死设置初筛），并额外校验版本一致性。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+
+      - name: Layer audit (z-index invariants)
+        run: node tools/z-layer-audit.mjs assets/whale-widget.js
+
+      - name: Syntax check
+        run: |
+          node --check lib/index.js
+          node --check lib/accounting.mjs
+          node --check assets/whale-widget.js
+          echo "语法检查通过"
+
+      - name: Dev-path audit (must be stripped)
+        run: |
+          if grep -n "TestBox" lib/index.js lib/accounting.mjs assets/whale-widget.js; then
+            echo "::error::源码里出现了开发机路径，请先清理再提交"
+            exit 1
+          fi
+          echo "未发现开发机路径"
+
+      - name: Core invariants audit (static)
+        run: node tools/ci-audit.mjs --no-pack
+
+      - name: Audit self-test
+        run: node tools/ci-audit-selftest.mjs
+
+      - name: Dead-settings audit
+        run: node tools/check-dead-settings.mjs
+
+      - name: package.json & version sanity
+        run: |
+          node - <<'NODE'
+          const fs = require('fs')
+          const p = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+          const src = fs.readFileSync('lib/index.js', 'utf8')
+          const build = (src.match(/const BUILD_VERSION = '([^']+)'/) || [])[1]
+          if (p.name !== 'dsh-whale-widget-custom') { console.error('包名意外: ' + p.name); process.exit(1) }
+          if (!/^\d+\.\d+\.\d+/.test(String(p.version))) { console.error('version 不是 semver: ' + p.version); process.exit(1) }
+          if (build !== p.version) { console.error('BUILD_VERSION (' + build + ') 与 package.json (' + p.version + ') 不一致'); process.exit(1) }
+          console.log('package.json OK: ' + p.name + '@' + p.version)
+          NODE
